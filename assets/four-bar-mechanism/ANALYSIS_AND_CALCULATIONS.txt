@@ -1,0 +1,34 @@
+Four-Bar Mechanism — Corrected Verified Calculations
+
+SOURCE: 20 RPM RotaryMotor1(2).csv (127 samples, 0 to 6 seconds); AngularDisplacementCrank(2).csv; 600 RPM RotaryMotor2(3).csv; two bearing reaction force CSVs.
+
+20 RPM MOTOR TORQUE (SIGNED):
+- Greatest positive torque = +5.3456703099635 lbf-in at t=2.7142857143 and t=5.7142857143 s, crank angle approximately -124.285714 deg (235.714286 deg modulo 360).
+- Most negative torque = -6.00173783696253 lbf-in at t=1.3333333333 and t=4.3333333333 s, crank angle +70.0 deg from the exported angular-displacement reference.
+- Maximum ABSOLUTE torque magnitude = 6.001737837 lbf-in (negative in signed dataset). The original graphical plot displayed the magnitude as a positive curve, so the signed exported CSV is the authority for torque direction.
+
+CRANK ANGLE:
+- Angular speed 20 rpm = 120 deg/sec.
+- Crank angle from exported time series: -90 deg initially, then +120 degrees per second with wrap at +/-180 deg.
+- At t=1.333333 s, -90 + 120*t = 70.0 degrees.
+- At t=4.333333 s, -90 + 120*t = 430 degrees = 70 degrees modulo 360.
+
+600 RPM:
+- Separate CSV RotaryMotor2(3).csv is the 600 rpm run (confirmed by user).
+- Peak positive = +79.963 lbf-in; peak negative = -136.176 lbf-in.
+- Omega = 600*2*pi/60 = 62.831853 rad/sec.
+- Peak positive shaft power = 79.963 lbf-in * 0.112984829 N*m/(lbf-in) * 62.831853 rad/s = 567.7 W.
+- Maximum magnitude negative shaft power = 136.176 lbf-in * 0.112984829 N*m/(lbf-in) * 62.831853 rad/s = 966.7 W.
+- The drive system must be capable of handling both signs, but maximum positive motor power required for driving is 567.7 W assuming direct shaft torque. No losses or margins included.
+
+BEARING FORCES (VERTICAL COMPONENT, CONFIRMED):
+- Bearing 1 maximum +2.796238565 lbf at t=2.32 s.
+- NewBearing maximum force magnitude = 2.212809632 lbf at t=0.20 s (signed -2.212809632 lbf).
+
+DEGREES OF FREEDOM:
+- Original assembly: 9 redundant constraints, actual DOF=1.
+- Corrected with motor inserted: 0 redundancies, actual DOF=0 because the remaining independent coordinate is prescribed by rotational motion. To independently verify passive 1-DOF state, use corrected report with motor suppressed.
+
+FILES:
+- Full SolidWorks set in four-bar-corrected-solidworks-files.zip. Note: includes only the corrected assembly and associated part files.
+- Source CSVs included for 20 RPM torque, 600 RPM torque, X/Y velocities, bearing vertical forces and crank angular position.

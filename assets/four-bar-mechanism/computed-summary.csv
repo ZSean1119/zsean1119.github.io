@@ -1,0 +1,18 @@
+source,metric,value,units,time_s,comment
+X velocity,maximum,4.565395992,Linear Velocity1 (inch/sec),2.7200,
+X velocity,minimum,-5.540902088,Linear Velocity1 (inch/sec),0.8000,
+Y velocity,maximum,4.113979020,Linear Velocity2 (inch/sec),2.7200,
+Y velocity,minimum,-4.617052164,Linear Velocity2 (inch/sec),1.3200,
+Bearing1,maximum,2.796238565,Reaction Force1 (pound_force),2.3200,
+Bearing1,minimum,1.687854036,Reaction Force1 (pound_force),0.2000,
+NewBearing,maximum,-1.175477805,Reaction Force2 (pound_force),2.3200,
+NewBearing,minimum,-2.212809632,Reaction Force2 (pound_force),0.2000,
+Motor torque CSV,maximum,79.963093786,Motor Torque2 (pound_force-inch),0.1830,CSV values; motor-torque CSV spans only 0–0.5 s
+Motor torque CSV,minimum,-136.176461890,Motor Torque2 (pound_force-inch),0.2970,CSV values; motor-torque CSV spans only 0–0.5 s
+600 RPM calculation,Positive peak drive torque power,0.761251,hp,,Confirmed Rotary Motor2 Plot9 600 RPM study
+600 RPM calculation,Positive peak drive torque power,567.662,W,,Confirmed study; mechanical shaft power
+600 RPM calculation,Negative peak braking torque magnitude power,1.296404,hp,,Confirmed Rotary Motor2 Plot9 600 RPM study
+600 RPM calculation,Negative peak braking torque magnitude power,966.723,W,,Confirmed study; mechanical shaft power
+20 RPM motor torque CSV,Maximum positive 20 RPM motor torque,5.345670310,pound_force-inch,2.714286,"Crank angular displacement -124.285714 deg, confirmed from angular displacement CSV"
+20 RPM motor torque CSV,Maximum negative 20 RPM motor torque,-6.001737837,pound_force-inch,4.333333,"Crank angular displacement 70.000000 deg, confirmed from angular displacement CSV"
+20 RPM motor torque CSV,Greatest signed torque magnitude,6.001737837,pound_force-inch,4.333333,Crank angle 70.0 degrees
