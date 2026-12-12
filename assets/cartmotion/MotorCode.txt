@@ -1,0 +1,167 @@
+// inputs
+const double DIST_FT  = 5.0;    // ft
+const double A_MAX    = 7.50;   // allowed acceleration (in/s^2): 25% of the 32.17 limit 
+const double R_WHEEL  = 2.576;    // MEASURED wheel radius (in)
+const double CPR      = 244.3;   // encoder counts per rev
+const double W_MAX    = 225.0;   // motor top speed on the 12 V adapter in rpm 
+const unsigned long START_DELAY_MS = 5000;  
+const double PWM_MIN  = 22;     
+
+// ================= CONTROLLER =================
+// pid+ff -> v_out = kff*target + kp*error + I + D
+double kff = 255.0 / W_MAX;      
+double kp  = 0.30;                
+double ki  = 0.05;               
+double kd  = 0.0;                
+const unsigned long WINDOW_MS = 50;  
+const double DT = WINDOW_MS / 1000.0;
+
+// ================= PINS  =================
+const int encA = 2;
+const int encB = 3;
+const int motorRED = 6;   
+const int motorBLK = 5;   
+
+volatile long counter = 0;
+double w = 0, target = 0, error = 0, v_corr = 0, v_out = 0;
+double wPrev = 0, pTerm = 0, dTerm = 0;
+double T_LEG = 0, ALPHA_RPM = 0;
+unsigned long t0 = 0;
+bool done = false;
+long maxCount = 0;                
+int badLoops = 0;                 
+
+void setup() {
+  pinMode(encA, INPUT_PULLUP);   
+  pinMode(encB, INPUT_PULLUP);
+  pinMode(motorRED, OUTPUT);
+  pinMode(motorBLK, OUTPUT);
+  attachInterrupt(digitalPinToInterrupt(encA), myFunction, RISING);
+  Serial.begin(115200);
+
+  // Profile from Stage 5: triangle at A_MAX, d = 12 * DIST_FT inches each way
+  T_LEG = 2.0 * sqrt(DIST_FT * 12.0 / A_MAX);         // one-way time (s)
+  ALPHA_RPM = A_MAX / R_WHEEL * 60.0 / (2.0 * PI);    // motor ramp rate (rpm/s)
+  double peak = ALPHA_RPM * T_LEG / 2.0;              // peak motor speed (rpm)
+
+  Serial.print("Distance (ft): ");     Serial.println(DIST_FT, 2);
+  Serial.print("One-way time (s): ");  Serial.println(T_LEG, 3);
+  Serial.print("Cycle time (s): ");    Serial.println(2.0 * T_LEG, 3);
+  Serial.print("Peak speed (rpm): ");  Serial.println(peak, 1);
+  if (peak > W_MAX) {
+    Serial.println("WARNING: peak is above the motor's top speed. Use a larger wheel or a lower A_MAX.");
+  }
+
+  analogWrite(motorBLK, 0);
+  analogWrite(motorRED, 0);
+  delay(START_DELAY_MS);
+
+  Serial.println("t_s,target_rpm,w_rpm,pwm");
+  noInterrupts();
+  counter = 0;
+  interrupts();
+  t0 = millis();
+}
+
+void loop() {
+  if (done) return;
+
+  double t = (millis() - t0) / 1000.0;
+
+  // End of the out-and-back cycle: stop the motor and hold
+  if (t >= 2.0 * T_LEG) {
+    analogWrite(motorBLK, 0);
+    analogWrite(motorRED, 0);
+    Serial.print("Done. Planned cycle (s): ");
+    Serial.print(2.0 * T_LEG, 3);
+    Serial.print("  Actual (s): ");
+    Serial.println(t, 3);
+    delay(500);                                // let the cart roll to rest
+    reportDistance();
+    done = true;
+    return;
+  }
+
+  // getSpeed() measures over the next window, so aim at the middle of it
+  target = targetRpm(t + DT / 2.0);
+  w = getSpeed();                              // r.p.m., takes WINDOW_MS
+  error = target - w;
+  pTerm  = kp * error;                         // P: reacts to the error right now
+  v_corr = v_corr + ki * error;                // I: builds up while any error remains
+  v_corr = constrain(v_corr, -150.0, 150.0);   //    capped so it can't wind up
+  dTerm  = -kd * (w - wPrev) / DT;             // D: damps sudden speed changes (on measured speed, so no kick when the target bends)
+  wPrev  = w;
+  double ff = kff * target;
+  if (target > 2)  ff += PWM_MIN;              // static friction: the motor needs this much PWM before it turns at all
+  if (target < -2) ff -= PWM_MIN;
+  v_out = ff + pTerm + v_corr + dTerm;
+
+  // Safety stop: if the measured speed is far off the target for 10 loops in a row (0.5 s)
+  // (wrong sign, or more than 60 rpm too fast), something is wired or set wrong.
+  bool wrongSign = (target > 20 && w < -10) || (target < -20 && w > 10);
+  bool overspeed = fabs(w) > fabs(target) + 60;
+  bool underread = fabs(target) > 40 && fabs(w) < fabs(target) - 60 && fabs(v_out) > 200;  // full power but the encoder sees little speed
+  if (wrongSign || overspeed || underread) badLoops++; else badLoops = 0;
+  if (badLoops >= 10) {
+    analogWrite(motorBLK, 0);
+    analogWrite(motorRED, 0);
+    if (wrongSign)      Serial.println("SAFETY STOP: speed has the wrong sign. Motor and encoder directions disagree.");
+    else if (overspeed) Serial.println("SAFETY STOP: cart is much faster than the target. Check CPR and the encoder wiring.");
+    else                Serial.println("SAFETY STOP: near full power but the encoder reads little speed. The encoder is missing counts: check the A/B, 5V and GND wires.");
+    reportDistance();
+    done = true;
+    return;
+  }
+
+  if (v_out > 0) {
+    if (v_out > 255) v_out = 255;
+    analogWrite(motorBLK, int(v_out));         
+    analogWrite(motorRED, 0);
+  } else {
+    if (v_out < -255) v_out = -255;
+    analogWrite(motorRED, int(-v_out));        
+    analogWrite(motorBLK, 0);
+  }
+
+  long c; noInterrupts(); c = counter; interrupts();
+  if (c > maxCount) maxCount = c;
+
+  Serial.print(t, 2);      Serial.print(',');
+  Serial.print(target, 1); Serial.print(',');
+  Serial.print(w, 1);      Serial.print(',');
+  Serial.println(int(v_out));
+}
+
+// Distance check: the encoder's idea of how far the cart went. Compare with a tape measure.
+// If the tape shows much farther than this, the encoder is missing counts (wiring or CPR).
+void reportDistance() {
+  long c; noInterrupts(); c = counter; interrupts();
+  double inPerCount = 2.0 * PI * R_WHEEL / CPR;
+  Serial.print("Farthest point (in), encoder: "); Serial.print(maxCount * inPerCount, 1);
+  Serial.print("   planned: "); Serial.println(DIST_FT * 12.0, 1);
+  Serial.print("Ended from start (in), encoder: "); Serial.println(c * inPerCount, 1);
+}
+
+double targetRpm(double t) {
+  double h = T_LEG / 2.0;
+  if (t <= 0 || t >= 2.0 * T_LEG) return 0;
+  if (t < h)       return ALPHA_RPM * t;                // speed up outbound
+  if (t < 3.0 * h) return ALPHA_RPM * (2.0 * h - t);    // slow down, turn around, speed up back
+  return ALPHA_RPM * (t - 2.0 * T_LEG);                 // slow down to a stop at home
+}
+
+void myFunction() {   // ++ on HIGH: counts up when the cart drives forward (checked on the cart)
+  if (digitalRead(encB) == HIGH)
+    counter++;
+  else
+    counter--;
+}
+
+double getSpeed() {
+  long counter0, counter1;                     // long, so the count never wraps
+  noInterrupts(); counter0 = counter; interrupts();
+  delay(WINDOW_MS);
+  noInterrupts(); counter1 = counter; interrupts();
+  double pps = double(counter1 - counter0) / DT;   // pulses per second
+  return pps * 60.0 / CPR;                     // r.p.m. using the CPR set above
+}
